@@ -1,6 +1,6 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectQueue", "src\ConnectQueue\ConnectQueue.csproj", "{31508F1E-ED00-4698-BC80-838A6E7C1D6C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConnectQueue", "ConnectQueue\ConnectQueue.csproj", "{31508F1E-ED00-4698-BC80-838A6E7C1D6C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
