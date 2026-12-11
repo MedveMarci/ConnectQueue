@@ -6,7 +6,7 @@ namespace ConnectQueue.Ranks;
 
 internal static class RankSource
 {
-    private static bool CedModEnabled => ConnectQueuePlugin.Settings?.CedModIntegration == true;
+    private static bool CedModEnabled => Plugin.Settings?.CedModIntegration == true;
 
     internal static string GroupOf(string userId)
     {

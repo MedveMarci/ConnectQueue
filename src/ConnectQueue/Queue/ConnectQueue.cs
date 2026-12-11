@@ -23,18 +23,6 @@ namespace ConnectQueue.Queue;
 
 internal sealed class ConnectQueue
 {
-    private const int NoPriority = int.MaxValue;
-
-    private const int ReservedPriority = -1;
-
-    private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(10);
-
-    private static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(30);
-
-    private static readonly TimeSpan RefreshRetry = TimeSpan.FromSeconds(10);
-
-    private const int MaxRefreshAttempts = 3;
-
     private static int _online = -1;
 
     private static int _reservedOnline;
@@ -88,7 +76,7 @@ internal sealed class ConnectQueue
         PlayerEvents.Left -= OnPlayerLeft;
         if (_loop.IsRunning) Timing.KillCoroutines(_loop);
 
-        Drain(ConnectQueuePlugin.Settings?.QueueStoppedMessage);
+        Drain(Plugin.Settings?.QueueStoppedMessage);
         Active = null;
     }
 
@@ -110,7 +98,7 @@ internal sealed class ConnectQueue
 
     private bool CanAcceptAnother()
     {
-        Config settings = ConnectQueuePlugin.Settings;
+        Config settings = Plugin.Settings;
         if (settings == null) return false;
 
         return settings.MaxSize <= 0 || Count < settings.MaxSize;
@@ -118,7 +106,7 @@ internal sealed class ConnectQueue
 
     internal bool TryHold(PlayerAuthenticationManager auth, AuthenticationResponse response)
     {
-        Config settings = ConnectQueuePlugin.Settings;
+        Config settings = Plugin.Settings;
         if (settings == null || auth == null) return false;
 
         Recount();
@@ -172,7 +160,7 @@ internal sealed class ConnectQueue
             if (_entries.Count == 0 && HasFreeSlot()) return false;
             if (IndexOf(auth) >= 0) return true;
 
-            _entries.Add(new QueueEntry(auth, response, userId, token?.ExpirationTime ?? default, reserved ? ReservedPriority : PriorityOf(userId, settings), endpoint, preauthUserId));
+            _entries.Add(new QueueEntry(auth, response, userId, token?.ExpirationTime ?? default, reserved ? -1 : PriorityOf(userId, settings), endpoint, preauthUserId));
             Sort();
         }
 
@@ -213,7 +201,7 @@ internal sealed class ConnectQueue
     {
         QueueEntry[] waiting = Advance();
 
-        Config settings = ConnectQueuePlugin.Settings;
+        Config settings = Plugin.Settings;
         if (settings == null) return;
 
         KeepPreauthAlive(waiting);
@@ -249,7 +237,7 @@ internal sealed class ConnectQueue
             {
                 next = _entries[0];
                 _entries.RemoveAt(0);
-                _releasing[next.Auth] = DateTime.UtcNow + ReleaseTimeout;
+                _releasing[next.Auth] = DateTime.UtcNow + TimeSpan.FromSeconds(10);
             }
 
             waiting = [.. _entries];
@@ -298,7 +286,7 @@ internal sealed class ConnectQueue
 
             lock (_gate)
             {
-                if (_releasing.ContainsKey(entry.Auth)) _releasing[entry.Auth] = DateTime.UtcNow + RefreshTimeout;
+                if (_releasing.ContainsKey(entry.Auth)) _releasing[entry.Auth] = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             }
 
             LogManager.Debug($"Holding a slot for {Describe(entry.UserId)} until their fresh authentication token arrives.");
@@ -313,7 +301,7 @@ internal sealed class ConnectQueue
             }
 
             LogManager.Warn($"{Describe(entry.UserId)} waited until their authentication token expired.");
-            Reject(entry.Auth, ConnectQueuePlugin.Settings?.TokenExpiredMessage, entry.UserId);
+            Reject(entry.Auth, Plugin.Settings?.TokenExpiredMessage, entry.UserId);
             return;
         }
 
@@ -376,8 +364,8 @@ internal sealed class ConnectQueue
 
     private static void TryAskForFreshToken(QueueEntry entry)
     {
-        if (entry.RefreshAttempts >= MaxRefreshAttempts) return;
-        if (entry.RefreshPending && DateTime.UtcNow - entry.RefreshAskedAt < RefreshRetry) return;
+        if (entry.RefreshAttempts >= 3) return;
+        if (entry.RefreshPending && DateTime.UtcNow - entry.RefreshAskedAt < TimeSpan.FromSeconds(10)) return;
         if (!entry.Waiting) return;
 
         try
@@ -386,7 +374,7 @@ internal sealed class ConnectQueue
             entry.Auth.RequestAuthentication();
             entry.RefreshAsked();
 
-            LogManager.Debug($"Asked {Describe(entry.UserId)} for a fresh authentication token ({entry.RefreshAttempts}/{MaxRefreshAttempts}).");
+            LogManager.Debug($"Asked {Describe(entry.UserId)} for a fresh authentication token ({entry.RefreshAttempts}/{3}).");
         }
         catch (Exception error)
         {
@@ -431,8 +419,6 @@ internal sealed class ConnectQueue
 
         if (online < 0) return false;
 
-        // _reservedOnline stays at zero unless reserved slot holders are told not to take up a
-        // normal slot, so this is the game's own rule in the default configuration.
         return online - Volatile.Read(ref _reservedOnline) + _releasing.Count < CustomNetworkManager.slots;
     }
 
@@ -450,7 +436,7 @@ internal sealed class ConnectQueue
         if (!MainThread.IsMainThread) return;
 
         Volatile.Write(ref _online, ReferenceHub.GetPlayerCount(ClientInstanceMode.ReadyClient));
-        Volatile.Write(ref _reservedOnline, ConnectQueuePlugin.Settings?.ReservedSlotsFree == true ? CountReservedOnline() : 0);
+        Volatile.Write(ref _reservedOnline, Plugin.Settings?.ReservedSlotsFree == true ? CountReservedOnline() : 0);
     }
 
     private static int CountReservedOnline()
@@ -469,16 +455,16 @@ internal sealed class ConnectQueue
     private static int PriorityOf(string userId, Config settings)
     {
         List<string> order = settings.GroupPriority;
-        if (string.IsNullOrEmpty(userId) || order == null || order.Count == 0) return NoPriority;
+        if (string.IsNullOrEmpty(userId) || order == null || order.Count == 0) return int.MaxValue;
 
         string group = RankSource.GroupOf(userId);
-        if (string.IsNullOrEmpty(group)) return NoPriority;
+        if (string.IsNullOrEmpty(group)) return int.MaxValue;
 
         for (int index = 0; index < order.Count; index++)
             if (string.Equals(order[index], group, StringComparison.OrdinalIgnoreCase))
                 return index;
 
-        return NoPriority;
+        return int.MaxValue;
     }
 
     private static bool IsNorthwoodStaff(PlayerAuthenticationManager auth, AuthenticationResponse response, AuthenticationToken authToken)

@@ -5,9 +5,9 @@ namespace ConnectQueue.ApiManager;
 
 internal static class LogManager
 {
-    private static bool DebugEnabled => ConnectQueuePlugin.Singleton?.Config.Debug ?? false;
+    private static bool DebugEnabled => Plugin.Singleton?.Config.Debug ?? false;
 
-    private static string PluginName => ConnectQueuePlugin.Singleton?.Name ?? "ConnectQueue";
+    private static string PluginName => Plugin.Singleton?.Name ?? "ConnectQueue";
 
     public static void Debug(string message)
     {

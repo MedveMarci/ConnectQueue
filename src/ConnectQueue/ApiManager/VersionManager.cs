@@ -15,8 +15,8 @@ internal static class VersionManager
     {
         Task.Run(async () =>
         {
-            string name = ConnectQueuePlugin.Singleton.Name;
-            Version current = ConnectQueuePlugin.Singleton.Version;
+            string name = Plugin.Singleton.Name;
+            Version current = Plugin.Singleton.Version;
 
             try
             {

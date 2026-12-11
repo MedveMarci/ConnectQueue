@@ -11,13 +11,13 @@ using Version = System.Version;
 
 namespace ConnectQueue;
 
-public class ConnectQueuePlugin : Plugin<Config>
+public class Plugin : Plugin<Config>
 {
     private Harmony _harmony;
     private CoroutineHandle _pump;
     private Queue.ConnectQueue _queue;
 
-    internal static ConnectQueuePlugin Singleton { get; set; }
+    internal static Plugin Singleton { get; set; }
 
     internal static Config Settings => Singleton?.Config;
 

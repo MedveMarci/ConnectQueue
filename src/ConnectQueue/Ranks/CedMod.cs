@@ -9,10 +9,6 @@ namespace ConnectQueue.Ranks;
 
 internal static class CedMod
 {
-    private const string AssemblyName = "CedMod";
-    private const string QuerySystemTypeName = "CedMod.Addons.QuerySystem.QuerySystem";
-    private const string PermissionProviderTypeName = "CedMod.Addons.QuerySystem.WS.PermissionProvider";
-
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(30);
 
     private static readonly object Gate = new();
@@ -24,7 +20,6 @@ internal static class CedMod
     private static PropertyInfo _memberGroup;
     private static DateTime _lastAttempt = DateTime.MinValue;
     private static bool _resolved;
-    private static bool _announced;
 
     internal static string GroupOf(string userId)
     {
@@ -81,24 +76,21 @@ internal static class CedMod
 
             _lastAttempt = DateTime.UtcNow;
 
-            Assembly assembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(candidate => string.Equals(candidate.GetName().Name, AssemblyName, StringComparison.OrdinalIgnoreCase));
+            Assembly assembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(candidate => string.Equals(candidate.GetName().Name, "CedMod", StringComparison.OrdinalIgnoreCase));
             if (assembly == null) return false;
 
             try
             {
-                Type querySystem = assembly.GetType(QuerySystemTypeName, false);
-                Type provider = assembly.GetType(PermissionProviderTypeName, false);
-                if (querySystem == null || provider == null) return Unsupported();
+                Type querySystem = assembly.GetType("CedMod.Addons.QuerySystem.QuerySystem", false);
+                Type provider = assembly.GetType("CedMod.Addons.QuerySystem.WS.PermissionProvider", false);
 
                 _reservedSlotIds = querySystem.GetField("ReservedSlotUserids", BindingFlags.Public | BindingFlags.Static);
                 _permissions = provider.GetProperty("Permissions", BindingFlags.Public | BindingFlags.Static);
-                if (_reservedSlotIds == null || _permissions == null) return Unsupported();
 
                 _membersList = _permissions.PropertyType.GetProperty("MembersList");
                 Type member = _membersList?.PropertyType.GetGenericArguments().FirstOrDefault();
                 _memberUserId = member?.GetProperty("UserId");
                 _memberGroup = member?.GetProperty("Group");
-                if (_memberUserId == null || _memberGroup == null) return Unsupported();
             }
             catch (Exception error)
             {
@@ -110,15 +102,5 @@ internal static class CedMod
             LogManager.Info("CedMod found; ranks and reserved slots will be read from it as well.");
             return true;
         }
-    }
-
-    private static bool Unsupported()
-    {
-        if (_announced)
-            return false;
-        _announced = true;
-        LogManager.Warn("CedMod is installed but this version's internals are not the ones this plugin knows. " + "Ranks will come from the game's own configuration only.");
-
-        return false;
     }
 }
